@@ -1,0 +1,353 @@
+Advanced Builder Mode — PRD (UI/UX & Execution Semantics)
+1) Purpose & Audience
+
+Goal: Provide precise, implementation-ready guidance so an LLM (and engineers) can build an Advanced Builder Mode UI/UX for defining loyalty rules.
+
+Primary reader: An LLM that will generate UI; secondarily product/engineering.
+
+Scope: Authoring & testing rules; evaluation semantics; data/validation; deployment lifecycle.
+
+2) Core Concepts
+2.1 Entities
+
+Campaign: Container for one or more rules (e.g., “VIP Weekend Purchase Rewards”).
+
+Rule: A named unit with Conditions and two effect tracks:
+
+Effects: Run when the rule’s Conditions evaluate to true.
+
+Else Effects: Run when Conditions evaluate to false (this mirrors your failureEffects).
+
+Condition Group: Logical composition node with an operator (ALL, ANY, or NOT) and children (simple conditions or nested groups).
+
+Simple Condition: Field + Operator + Value (e.g., purchase_amount >= 150).
+
+Effect: A side effect (award points, create coupon, send email, update tier, add to segment).
+
+2.2 Evaluation Model
+
+Parallel rule evaluation: All rules in a campaign are evaluated independently on the same event payload.
+
+Group logic:
+
+ALL = every child must be true.
+
+ANY = at least one child must be true.
+
+NOT = logical negation of a single child (group or simple condition).
+
+Short-circuiting: Allowed and recommended for performance.
+
+ALL short-circuits on the first false child.
+
+ANY short-circuits on the first true child.
+
+NOT evaluates its single child once.
+
+Conflicts & ties: Campaign has a Conflict Policy (configurable in UI):
+
+“Allow all” (default): all true rules’ Effects run.
+
+“First match”: stop after first true rule (rule order matters).
+
+“Highest payout wins”: select the Effects bundle whose computed points is max; ties resolved by latest published or lowest rule ID.
+The UI surfaces and explains the chosen policy.
+
+3) Data, Fields & Time
+3.1 Event & Member Fields
+
+Purchase fields: purchase_amount (INR only), product_category, items_count.
+
+Customer fields: member_tier, lifetime_value, account_age_days.
+
+Time fields: day_of_week, hour_of_day, is_holiday.
+
+Special booleans: first_purchase_month, birthday_month.
+
+Nullability: Any field may be null. UI must:
+
+Offer EXISTS/NOT_EXISTS predicate.
+
+Validate operators against field types (e.g., >= not allowed for strings/null).
+
+3.2 Currency
+
+Only INR. No FX handling is exposed.
+
+3.3 Timezone & Holidays
+
+Timezone for evaluation: Customer timezone (primary). Fallbacks: campaign timezone → UTC (if customer tz unknown). Campaign setting exposes tz override.
+
+Holidays: Built-in India holiday calendar. Campaign setting allows choosing calendar; default is “India (National)”.
+
+4) Authoring UX (Advanced Builder)
+4.1 Canvas
+
+Nested groups: Unlimited depth (tree view).
+
+Drag & drop: Reorder simple conditions within a group; move items between groups; reorder rules.
+
+Operator toggles: Group header chip toggles among ALL / ANY / NOT. For NOT, force single child (UI enforces).
+
+Condition row:
+
+Field selector (categorized: Purchase, Customer, Time).
+
+Operator selector filtered by field type.
+
+Value editor (number, multiselect, boolean, string).
+
+Inline chips show “INR”, “Indian Holidays”, etc.
+
+Delete (X) and duplicate actions.
+
+4.2 Effects Editor
+
+Effect types: award points, create coupon, send email, update tier, add to segment.
+
+Formula editor (for points):
+
+Allowed: constants, fields, arithmetic (+ − × ÷ ^), parentheses, min(), max(), floor(), ceil(), round(), and ternary cond ? a : b.
+
+Field picker with autocompletion; undefined-field references cause validation errors.
+
+Coupon editor (required contract):
+
+Value (e.g., “25% off” or fixed INR), Code type (single-use, multi-use, public), Stackability (stackable vs. exclusive), Channels (POS, web, app), Validity (days from issue or start/end datetimes), Name/Description.
+
+Guidance text clarifies semantics.
+
+Else Effects: Same UI as Effects, visually labeled “Else”.
+
+4.3 Validation (Inline + Panel)
+
+Type safety: Operator ↔ field type compatibility.
+
+Value presence: Required inputs depending on operator (e.g., BETWEEN needs two bounds).
+
+Null-safety: Warn if comparing nullable fields without EXISTS check.
+
+Formula linting: Unknown identifiers, divide by zero, unsupported functions.
+
+Coupon contract completeness.
+
+Budgeting presence if campaign mandates caps (see §7).
+
+Publish blockers list displayed in a validation drawer; jump-to-error.
+
+4.4 Testing & Simulation
+
+Test Panel (fly-out):
+
+Build arbitrary payloads (fields/values), set timezone & date.
+
+Run simulation to show:
+
+Per-rule result (True/False).
+
+Condition trace (which nodes short-circuited, values resolved).
+
+Effects produced (+ computed points).
+
+Else Effects (if applicable).
+
+Save test cases; re-run against draft or published rules.
+
+5) Operators
+5.1 Supported Operators (by type)
+
+Numeric: ==, !=, >, >=, <, <=, BETWEEN (inclusive).
+
+Set: IN, NOT_IN.
+
+Boolean: == (true/false).
+
+Existence: EXISTS, NOT_EXISTS.
+
+Logical groups: ALL, ANY, NOT (group operator).
+
+5.2 Best-practice Defaults
+
+BETWEEN inclusive (e.g., BETWEEN 100 and 200 includes 100 and 200).
+
+Short-circuit enabled for ALL/ANY.
+
+6) Budgeting & Throttles
+6.1 Caps
+
+Per user: daily/weekly/monthly cap on points and coupon count.
+
+Per campaign: total points budget and coupon issuance cap with soft (warn) and hard (block) thresholds.
+
+Per rule (optional): same as campaign but scoped to the rule.
+
+6.2 UI
+
+Budget section with numeric fields + toggles for soft/hard caps.
+
+Publish warning when projected emissions (from historical data, if available) exceed soft cap.
+
+7) Idempotency & Safety
+
+Idempotency key: hash(user_id, event_id, rule_id, effect_payload); store execution ledger to prevent duplicate issuance on retries.
+
+Execution window: 24 hours default dedupe window (configurable at campaign level).
+
+Else Effects semantics: Else Effects run only if the rule evaluated to false; they do not run on processing errors.
+
+Processing errors (data fetch/ESP outage) trigger notifications (admin/user per campaign setting), not Else Effects.
+
+8) Conflicts & Resolution (UI)
+
+Campaign “Conflict Policy” selector with descriptions:
+
+Allow all (default).
+
+First match (rule order matters; stop at first true rule).
+
+Highest payout wins (requires points to be computable; coupon-only rules treated as 0 unless a points equivalence is configured).
+
+If “First match,” the builder highlights the rule order control and warns when two rules overlap.
+
+9) Deployment Lifecycle
+
+States: Draft → Published.
+
+Actions: Save draft; Publish; Revert to previous published version.
+
+Versioning: Every publish creates an immutable version (with versioned rule IDs). Migrations permitted between versions (schema evolution).
+
+10) Auditability (Optional but Recommended)
+
+Change log: who, when, what (diff of rules and budgets).
+
+Publish log: publisher identity, version, validation summary at publish time.
+
+Execution log (viewer): per event: which rules evaluated true/false, effects emitted, idempotency key, caps applied.
+
+11) Storage & Interop
+
+Centralized evaluation in a single engine.
+
+Format: JSON/DSL stored server-side (no strict schema here per your request to omit examples); must include:
+
+Campaign metadata (name, tz, holiday calendar, conflict policy, budgets).
+
+Rule graph (groups, conditions, operators, values, types).
+
+Effects & Else Effects with parameters; formulas as strings.
+
+Version and published timestamps.
+
+Read API: Read-only endpoint for downstream observability (not for evaluation).
+
+12) Templates (Ship With Builder)
+
+Offer one-click starters (pre-filled conditions/effects):
+
+Birthday Month Boost: Conditions: birthday_month == true. Effects: award points formula purchase_amount * 3 + 500. Valid for India holidays awareness off by default.
+
+First Purchase Month Welcome: Conditions: first_purchase_month == true. Effects: create coupon “₹250 off” valid 30 days; Else Effects: award standard points purchase_amount * 1.
+
+Weekend VIP Bonus (from your sample):
+
+Group (ALL): day_of_week IN [Saturday, Sunday], purchase_amount >= 150, member_tier IN [Gold, Platinum, Diamond], and Group (ANY): first_purchase_month == true OR birthday_month == true.
+
+Effects: award points purchase_amount * 3 + 500, create coupon “25% off”.
+
+Else Effects: standard points purchase_amount * 1.
+
+LTV Threshold Accelerator: Conditions: lifetime_value >= 100000. Effects: update tier to “Platinum”; award points max(purchase_amount * 5, 2000).
+
+Each template includes: description, targeted segment, and notes on caps.
+
+13) Edge Cases & Rules
+
+Null values: Any numeric/string compare against null is invalid → validation error or forced use of EXISTS.
+
+Empty groups: Not allowed at publish time. UI shows an “Add condition” helper state.
+
+NOT group: Must have exactly one child (enforced).
+
+IN/NOT_IN: Empty arrays invalid.
+
+Time evaluation: If tz unresolved, use campaign tz; if holiday calendar unavailable for the computed date, is_holiday resolves to false.
+
+Formula failures: If a formula cannot be computed (e.g., divide by zero), Effects reject; show error in simulation and block publish unless explicitly overridden with “Allow runtime errors” (not recommended).
+
+14) Testing & Observability Requirements
+
+Simulation modes: Against draft or published set.
+
+Trace view: Tree with green/red markers, showing values (e.g., purchase_amount = 175, >= 150 → true).
+
+Effect preview: Show computed points and constructed coupon payload.
+
+Saved tests: Named, shareable in repo context.
+
+15) UI Microcopy & States (Examples)
+
+Conflict Policy helper text:
+“When more than one rule matches, choose how rewards are resolved. ‘Allow all’ applies every matching rule. ‘First match’ stops after the first match in the order shown. ‘Highest payout wins’ picks the rule with the greatest points.”
+
+Budget nearing soft cap:
+“Projected issuance exceeds 80% of monthly points cap. Consider tightening conditions or lowering multipliers.”
+
+Else Effects label:
+“Runs only if the rule’s conditions are not met (not for processing errors).”
+
+16) Non-Goals (for this release)
+
+Webhooks (explicitly out of scope).
+
+Multi-currency and FX.
+
+Role-based permissions (no roles per your input).
+
+A/B testing & holdouts (future).
+
+17) Open Decisions (defaults proposed here)
+
+Conflict Policy default: Allow all.
+
+Timezone default: Customer tz; fallback campaign tz; then UTC.
+
+BETWEEN semantics: Inclusive (both ends).
+
+Formula execution location: Server-side execution for consistency & safety; client-side validation for UX.
+
+Else Effects naming: Use “Else Effects” in UI to distinguish from error handling.
+
+Caps default state: Off (with prompts in publish checklist if none set).
+
+18) Acceptance Criteria
+
+Users can build nested condition trees with ALL/ANY/NOT, unlimited depth, reorder by drag-and-drop.
+
+Validation prevents publish if: empty groups, incompatible operators, undefined fields in formulas, incomplete coupon data.
+
+Simulation shows per-node evaluation trace and computed effects.
+
+Campaigns expose Conflict Policy and Budgeting.
+
+Publish workflow: Draft → Published with immutable versions and revert.
+
+India holiday calendar supported; timezone rules as specified.
+
+Idempotency enforced via execution ledger using the specified key.
+
+Else Effects run only on conditions == false, not on runtime errors.
+
+Appendix: Notes for Implementers (no diagrams/examples per request)
+
+Ensure the builder UI mirrors your provided RuleBuilder patterns (cards, chips, toggles, test panel), but add:
+
+NOT operator in group header.
+
+EXISTS/NOT_EXISTS operator in condition operator list.
+
+Campaign-level settings (Timezone, Holiday Calendar, Conflict Policy, Budgeting).
+
+Publish checklist modal summarizing validations, budgets, and conflict policy.
+
+Keep INR-only labels near numeric value inputs that imply currency.
