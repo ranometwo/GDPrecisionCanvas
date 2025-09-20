@@ -1,11 +1,259 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertCampaignSchema, insertRuleSchema, insertTestCaseSchema } from "@shared/schema";
+import { insertCampaignSchema, insertRuleSchema, insertTestCaseSchema, insertIngestBatchSchema } from "@shared/schema";
 import { z } from "zod";
 import crypto from "crypto";
+import multer from "multer";
+import path from "path";
+import fs from "fs/promises";
+
+// Configure multer for file uploads
+const upload = multer({
+  dest: '/tmp/uploads',
+  limits: {
+    fileSize: 250 * 1024 * 1024, // 250MB limit
+  },
+  fileFilter: (req, file, cb) => {
+    const allowedMimes = [
+      'text/csv',
+      'application/vnd.ms-excel',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    ];
+    if (allowedMimes.includes(file.mimetype) || file.originalname.match(/\.(csv|xlsx|xls)$/i)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only CSV and XLSX files are allowed'));
+    }
+  }
+});
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // File Upload & Data Ingestion routes
+  app.post("/api/upload", upload.single('file'), async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ message: "No file uploaded" });
+      }
+
+      const { type, owner } = z.object({
+        type: z.enum(['users', 'events', 'geo_master', 'sku_master']),
+        owner: z.string()
+      }).parse(req.body);
+
+      // Calculate file hash for idempotency
+      const fileBuffer = await fs.readFile(req.file.path);
+      const fileHash = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+
+      // Create ingest batch record
+      const batch = await storage.createIngestBatch({
+        uploadId: crypto.randomUUID(),
+        type,
+        fileHash,
+        status: 'pending',
+        owner,
+        fileName: req.file.originalname,
+        storedFilePath: req.file.path, // Store actual file path from multer
+        fileSize: req.file.size,
+        totalRows: 0,
+        insertedRows: 0,
+        updatedRows: 0,
+        duplicateRows: 0,
+        errorRows: 0,
+        mappingConfig: null
+      });
+
+      res.json({
+        batchId: batch.id,
+        fileName: req.file.originalname,
+        fileSize: req.file.size,
+        fileHash,
+        type,
+        status: 'uploaded'
+      });
+
+    } catch (error) {
+      console.error('File upload error:', error);
+      res.status(400).json({ message: error instanceof Error ? error.message : 'Upload failed' });
+    }
+  });
+
+  app.post("/api/upload/:batchId/parse", async (req, res) => {
+    try {
+      const batch = await storage.getIngestBatch(req.params.batchId);
+      if (!batch) {
+        return res.status(404).json({ message: "Batch not found" });
+      }
+
+      // Import file parsing utilities dynamically
+      const { parseFileHeaders } = await import("./lib/file-parser");
+      
+      if (!batch.storedFilePath) {
+        return res.status(400).json({ message: "File path not found" });
+      }
+      
+      const parseResult = await parseFileHeaders(batch.storedFilePath, batch.type);
+
+      res.json({
+        batchId: batch.id,
+        headers: parseResult.headers,
+        sampleRows: parseResult.sampleRows,
+        totalRows: parseResult.totalRows,
+        detectedTypes: parseResult.detectedTypes,
+        suggestedMapping: parseResult.suggestedMapping
+      });
+
+    } catch (error) {
+      console.error('File parsing error:', error);
+      res.status(500).json({ message: "Failed to parse file" });
+    }
+  });
+
+  app.post("/api/upload/:batchId/validate", async (req, res) => {
+    try {
+      const batch = await storage.getIngestBatch(req.params.batchId);
+      if (!batch) {
+        return res.status(404).json({ message: "Batch not found" });
+      }
+
+      const { mapping } = z.object({
+        mapping: z.record(z.string()) // column -> field mapping
+      }).parse(req.body);
+
+      // Import validation utilities dynamically
+      const { validateMappedData } = await import("./lib/file-parser");
+      
+      if (!batch.storedFilePath) {
+        return res.status(400).json({ message: "File path not found" });
+      }
+      
+      const validationResult = await validateMappedData(batch.storedFilePath, batch.type, mapping);
+
+      // Update batch with mapping config
+      await storage.updateIngestBatch(batch.id, {
+        mappingConfig: mapping,
+        totalRows: validationResult.totalRows,
+        errorRows: validationResult.errors.length
+      });
+
+      res.json({
+        batchId: batch.id,
+        valid: validationResult.valid,
+        totalRows: validationResult.totalRows,
+        validRows: validationResult.validRows,
+        errors: validationResult.errors,
+        preview: validationResult.preview
+      });
+
+    } catch (error) {
+      console.error('File validation error:', error);
+      res.status(500).json({ message: "Failed to validate file" });
+    }
+  });
+
+  app.post("/api/upload/:batchId/import", async (req, res) => {
+    try {
+      const batch = await storage.getIngestBatch(req.params.batchId);
+      if (!batch || !batch.mappingConfig) {
+        return res.status(400).json({ message: "Batch not ready for import" });
+      }
+
+      // Update batch status to processing
+      await storage.updateIngestBatch(batch.id, { status: 'processing' });
+
+      // Import processing utilities dynamically
+      const { processFileImport } = await import("./lib/file-processor");
+      
+      if (!batch.storedFilePath) {
+        return res.status(400).json({ message: "File path not found" });
+      }
+      
+      const importResult = await processFileImport(batch.storedFilePath, batch, storage);
+
+      // Update batch with final results
+      await storage.updateIngestBatch(batch.id, {
+        status: importResult.success ? 'completed' : 'failed',
+        completedAt: new Date(),
+        insertedRows: importResult.inserted,
+        updatedRows: importResult.updated,
+        duplicateRows: importResult.duplicates,
+        errorRows: importResult.errors
+      });
+
+      res.json({
+        batchId: batch.id,
+        success: importResult.success,
+        message: importResult.message,
+        inserted: importResult.inserted,
+        updated: importResult.updated,
+        duplicates: importResult.duplicates,
+        errors: importResult.errors
+      });
+
+    } catch (error) {
+      console.error('File import error:', error);
+      await storage.updateIngestBatch(req.params.batchId, { 
+        status: 'failed',
+        completedAt: new Date()
+      });
+      res.status(500).json({ message: "Import failed" });
+    }
+  });
+
+  app.get("/api/upload/batches", async (req, res) => {
+    try {
+      const batches = await storage.getIngestBatches();
+      res.json(batches);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch batches" });
+    }
+  });
+
+  app.get("/api/upload/:batchId", async (req, res) => {
+    try {
+      const batch = await storage.getIngestBatch(req.params.batchId);
+      if (!batch) {
+        return res.status(404).json({ message: "Batch not found" });
+      }
+      res.json(batch);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch batch" });
+    }
+  });
+
+  // Master data routes
+  app.get("/api/master/geo", async (req, res) => {
+    try {
+      const geoData = await storage.getGeoMaster();
+      res.json(geoData);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch geo master data" });
+    }
+  });
+
+  app.get("/api/master/sku", async (req, res) => {
+    try {
+      const skuData = await storage.getSkuMaster();
+      res.json(skuData);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch SKU master data" });
+    }
+  });
+
+  app.get("/api/events", async (req, res) => {
+    try {
+      const { limit, userId } = z.object({
+        limit: z.coerce.number().optional(),
+        userId: z.string().optional()
+      }).parse(req.query);
+      
+      const events = await storage.getEvents(limit, userId);
+      res.json(events);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch events" });
+    }
+  });
+
   // Campaign routes
   app.get("/api/campaigns", async (req, res) => {
     try {

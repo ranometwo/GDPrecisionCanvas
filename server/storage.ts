@@ -4,15 +4,27 @@ import {
   testCases, 
   executionLogs,
   users,
+  ingestBatches,
+  events,
+  geoMaster,
+  skuMaster,
   type Campaign, 
   type Rule, 
   type TestCase, 
   type ExecutionLog,
   type User,
+  type IngestBatch,
+  type Event,
+  type GeoMaster,
+  type SkuMaster,
   type InsertCampaign, 
   type InsertRule, 
   type InsertTestCase,
-  type InsertUser
+  type InsertUser,
+  type InsertIngestBatch,
+  type InsertEvent,
+  type InsertGeoMaster,
+  type InsertSkuMaster
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and } from "drizzle-orm";
@@ -22,6 +34,7 @@ export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  createUsersBatch(users: InsertUser[]): Promise<User[]>;
 
   // Campaigns
   getCampaigns(): Promise<Campaign[]>;
@@ -47,6 +60,23 @@ export interface IStorage {
   // Execution Logs
   logExecution(log: Omit<ExecutionLog, 'id' | 'executedAt'>): Promise<ExecutionLog>;
   getExecutionLogs(campaignId: string, limit?: number): Promise<ExecutionLog[]>;
+
+  // File Upload & Data Ingestion
+  createIngestBatch(batch: InsertIngestBatch): Promise<IngestBatch>;
+  updateIngestBatch(id: string, updates: Partial<InsertIngestBatch>): Promise<IngestBatch>;
+  getIngestBatch(id: string): Promise<IngestBatch | undefined>;
+  getIngestBatches(limit?: number): Promise<IngestBatch[]>;
+
+  // Events
+  createEventsBatch(events: InsertEvent[]): Promise<Event[]>;
+  getEvents(limit?: number, userId?: string): Promise<Event[]>;
+
+  // Master Data
+  getGeoMaster(): Promise<GeoMaster[]>;
+  createGeoMasterBatch(geoData: InsertGeoMaster[]): Promise<GeoMaster[]>;
+  getSkuMaster(): Promise<SkuMaster[]>;
+  createSkuMasterBatch(skuData: InsertSkuMaster[]): Promise<SkuMaster[]>;
+  getSkuByCode(skuCode: string): Promise<SkuMaster | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -166,6 +196,13 @@ export class DatabaseStorage implements IStorage {
     await db.delete(testCases).where(eq(testCases.id, id));
   }
 
+  // Enhanced Users
+  async createUsersBatch(userList: InsertUser[]): Promise<User[]> {
+    if (userList.length === 0) return [];
+    const newUsers = await db.insert(users).values(userList).returning();
+    return newUsers;
+  }
+
   // Execution Logs
   async logExecution(log: Omit<ExecutionLog, 'id' | 'executedAt'>): Promise<ExecutionLog> {
     const [newLog] = await db.insert(executionLogs).values(log).returning();
@@ -179,6 +216,85 @@ export class DatabaseStorage implements IStorage {
       .where(eq(executionLogs.campaignId, campaignId))
       .orderBy(desc(executionLogs.executedAt))
       .limit(limit);
+  }
+
+  // File Upload & Data Ingestion
+  async createIngestBatch(batch: InsertIngestBatch): Promise<IngestBatch> {
+    const [newBatch] = await db.insert(ingestBatches).values(batch).returning();
+    return newBatch;
+  }
+
+  async updateIngestBatch(id: string, updates: Partial<InsertIngestBatch>): Promise<IngestBatch> {
+    const [updatedBatch] = await db
+      .update(ingestBatches)
+      .set(updates)
+      .where(eq(ingestBatches.id, id))
+      .returning();
+    return updatedBatch;
+  }
+
+  async getIngestBatch(id: string): Promise<IngestBatch | undefined> {
+    const [batch] = await db.select().from(ingestBatches).where(eq(ingestBatches.id, id));
+    return batch || undefined;
+  }
+
+  async getIngestBatches(limit = 50): Promise<IngestBatch[]> {
+    return await db
+      .select()
+      .from(ingestBatches)
+      .orderBy(desc(ingestBatches.startedAt))
+      .limit(limit);
+  }
+
+  // Events
+  async createEventsBatch(eventList: InsertEvent[]): Promise<Event[]> {
+    if (eventList.length === 0) return [];
+    const newEvents = await db.insert(events).values(eventList).returning();
+    return newEvents;
+  }
+
+  async getEvents(limit = 100, userId?: string): Promise<Event[]> {
+    let query = db.select().from(events);
+    
+    if (userId) {
+      query = query.where(eq(events.userId, userId));
+    }
+    
+    return await query.orderBy(desc(events.eventTs)).limit(limit);
+  }
+
+  // Master Data
+  async getGeoMaster(): Promise<GeoMaster[]> {
+    return await db
+      .select()
+      .from(geoMaster)
+      .where(eq(geoMaster.isActive, true))
+      .orderBy(geoMaster.zone, geoMaster.region, geoMaster.tradeTty, geoMaster.pincode);
+  }
+
+  async createGeoMasterBatch(geoData: InsertGeoMaster[]): Promise<GeoMaster[]> {
+    if (geoData.length === 0) return [];
+    const newGeoData = await db.insert(geoMaster).values(geoData).returning();
+    return newGeoData;
+  }
+
+  async getSkuMaster(): Promise<SkuMaster[]> {
+    return await db
+      .select()
+      .from(skuMaster)
+      .where(eq(skuMaster.isActive, true))
+      .orderBy(skuMaster.productGroup, skuMaster.category, skuMaster.skuCode);
+  }
+
+  async createSkuMasterBatch(skuData: InsertSkuMaster[]): Promise<SkuMaster[]> {
+    if (skuData.length === 0) return [];
+    const newSkuData = await db.insert(skuMaster).values(skuData).returning();
+    return newSkuData;
+  }
+
+  async getSkuByCode(skuCode: string): Promise<SkuMaster | undefined> {
+    const [sku] = await db.select().from(skuMaster).where(eq(skuMaster.skuCode, skuCode));
+    return sku || undefined;
   }
 }
 

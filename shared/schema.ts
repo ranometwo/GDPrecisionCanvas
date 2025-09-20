@@ -294,6 +294,7 @@ export const ingestBatches = pgTable("ingest_batches", {
   // Metadata
   owner: text("owner").notNull(),
   fileName: text("file_name"),
+  storedFilePath: text("stored_file_path"), // Actual path where multer stored the file
   fileSize: integer("file_size"),
   mappingConfig: jsonb("mapping_config"),
 });
