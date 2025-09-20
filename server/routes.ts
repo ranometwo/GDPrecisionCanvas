@@ -57,6 +57,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.delete("/api/campaigns/:id", async (req, res) => {
+    try {
+      await storage.deleteCampaign(req.params.id);
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete campaign" });
+    }
+  });
+
   // Rule routes
   app.get("/api/campaigns/:campaignId/rules", async (req, res) => {
     try {
@@ -157,7 +166,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Import rule engine dynamically to avoid circular dependencies
       const { evaluateRules } = await import("./lib/rule-engine");
-      const results = evaluateRules(rules, testData, campaign);
+      const results = evaluateRules(rules, testData, campaign as any);
       
       res.json(results);
     } catch (error) {

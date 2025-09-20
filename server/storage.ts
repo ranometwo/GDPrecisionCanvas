@@ -29,6 +29,7 @@ export interface IStorage {
   createCampaign(campaign: InsertCampaign): Promise<Campaign>;
   updateCampaign(id: string, campaign: Partial<InsertCampaign>): Promise<Campaign>;
   publishCampaign(id: string): Promise<Campaign>;
+  deleteCampaign(id: string): Promise<void>;
 
   // Rules
   getRulesByCampaign(campaignId: string): Promise<Rule[]>;
@@ -100,6 +101,10 @@ export class DatabaseStorage implements IStorage {
       .where(eq(campaigns.id, id))
       .returning();
     return publishedCampaign;
+  }
+
+  async deleteCampaign(id: string): Promise<void> {
+    await db.delete(campaigns).where(eq(campaigns.id, id));
   }
 
   // Rules

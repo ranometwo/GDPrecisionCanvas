@@ -1,11 +1,11 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useParams } from "wouter";
+import { useParams, Link } from "wouter";
 import { queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Calendar, Settings, Rocket, History, Wand2 } from "lucide-react";
+import { Calendar, Settings, Rocket, History, Wand2, ArrowLeft } from "lucide-react";
 import RuleCard from "@/components/rule-builder/rule-card";
 import TestPanel from "@/components/rule-builder/test-panel";
 import CampaignSettings from "@/components/rule-builder/campaign-settings";
@@ -139,6 +139,18 @@ export default function RuleBuilder() {
       <header className="bg-card border-b border-border px-6 py-4" data-testid="header">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-4">
+            <Button 
+              variant="ghost" 
+              size="sm" 
+              asChild
+              data-testid="back-to-campaigns"
+            >
+              <Link href="/campaigns">
+                <ArrowLeft className="w-4 h-4 mr-2" />
+                Back to Campaigns
+              </Link>
+            </Button>
+            <div className="h-4 w-px bg-border" />
             <h1 className="text-2xl font-semibold text-foreground" data-testid="page-title">
               Advanced Builder Mode
             </h1>
