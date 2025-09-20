@@ -3,7 +3,7 @@ import type { Rule, ConditionGroup, SimpleCondition, ConditionTrace, SimulationR
 export const FIELD_DEFINITIONS = {
   // Purchase fields
   purchase_amount: { name: 'Purchase Amount', type: 'number', category: 'Purchase', currency: true },
-  purchase_date: { name: 'Purchase Date', type: 'string', category: 'Purchase' },
+  purchase_date: { name: 'Purchase Date', type: 'date', category: 'Purchase' },
   product_category: { name: 'Product Category', type: 'string', category: 'Purchase' },
   items_count: { name: 'Items Count', type: 'number', category: 'Purchase' },
   
@@ -40,11 +40,11 @@ export const FIELD_DEFINITIONS = {
 export const OPERATORS = [
   { value: '==', label: 'Equals', types: ['number', 'string', 'boolean'] },
   { value: '!=', label: 'Not Equals', types: ['number', 'string', 'boolean'] },
-  { value: '>', label: 'Greater Than', types: ['number'] },
-  { value: '>=', label: 'Greater or Equal', types: ['number'] },
-  { value: '<', label: 'Less Than', types: ['number'] },
-  { value: '<=', label: 'Less or Equal', types: ['number'] },
-  { value: 'BETWEEN', label: 'Between', types: ['number'], requiresTwoValues: true },
+  { value: '>', label: 'Greater Than', types: ['number', 'date'] },
+  { value: '>=', label: 'Greater or Equal', types: ['number', 'date'] },
+  { value: '<', label: 'Less Than', types: ['number', 'date'] },
+  { value: '<=', label: 'Less or Equal', types: ['number', 'date'] },
+  { value: 'BETWEEN', label: 'Between', types: ['number', 'date'], requiresTwoValues: true },
   { value: 'IN', label: 'In', types: ['string', 'number'] },
   { value: 'NOT_IN', label: 'Not In', types: ['string', 'number'] },
   { value: 'EXISTS', label: 'Exists', types: ['any'], requiresValue: false },
@@ -58,28 +58,46 @@ export function evaluateCondition(condition: SimpleCondition, data: Record<strin
   let result = false;
   
   try {
+    // Handle date comparisons
+    const isDateField = fieldDef?.type === 'date';
+    let processedActualValue = actualValue;
+    let processedCompareValue = condition.value;
+    let processedCompareValues = condition.values;
+
+    if (isDateField) {
+      processedActualValue = actualValue ? new Date(actualValue).getTime() : null;
+      processedCompareValue = condition.value ? new Date(condition.value).getTime() : null;
+      processedCompareValues = condition.values?.map(v => new Date(v).getTime());
+    }
+
     switch (condition.operator) {
       case '==':
-        result = actualValue === condition.value;
+        result = processedActualValue === processedCompareValue;
         break;
       case '!=':
-        result = actualValue !== condition.value;
+        result = processedActualValue !== processedCompareValue;
         break;
       case '>':
-        result = actualValue != null && actualValue > condition.value;
+        result = processedActualValue != null && processedActualValue > processedCompareValue;
         break;
       case '>=':
-        result = actualValue != null && actualValue >= condition.value;
+        result = processedActualValue != null && processedActualValue >= processedCompareValue;
         break;
       case '<':
-        result = actualValue != null && actualValue < condition.value;
+        result = processedActualValue != null && processedActualValue < processedCompareValue;
         break;
       case '<=':
-        result = actualValue != null && actualValue <= condition.value;
+        result = processedActualValue != null && processedActualValue <= processedCompareValue;
         break;
       case 'BETWEEN':
-        result = actualValue != null && condition.values?.length === 2 && 
-                actualValue >= condition.values[0] && actualValue <= condition.values[1];
+        if (isDateField && processedCompareValues?.length === 2) {
+          result = processedActualValue != null && 
+                  processedActualValue >= processedCompareValues[0] && 
+                  processedActualValue <= processedCompareValues[1];
+        } else {
+          result = actualValue != null && condition.values?.length === 2 && 
+                  actualValue >= condition.values[0] && actualValue <= condition.values[1];
+        }
         break;
       case 'IN':
         result = !!(condition.values && condition.values.includes(actualValue));

@@ -46,12 +46,14 @@ interface MultiSelectFilterProps {
   onSelectionChange: (selected: string[]) => void;
   placeholder?: string;
   allowCsvUpload?: boolean;
+  inclusionMode: 'include' | 'exclude';
+  onInclusionModeChange: (mode: 'include' | 'exclude') => void;
+  filterKey: string;
 }
 
-function MultiSelectFilter({ title, options, selected, onSelectionChange, placeholder, allowCsvUpload }: MultiSelectFilterProps) {
+function MultiSelectFilter({ title, options, selected, onSelectionChange, placeholder, allowCsvUpload, inclusionMode, onInclusionModeChange, filterKey }: MultiSelectFilterProps) {
   const [open, setOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
-  const [inclusionMode, setInclusionMode] = useState<"include" | "exclude">("include");
   const [csvInput, setCsvInput] = useState("");
   const [showCsvInput, setShowCsvInput] = useState(false);
 
@@ -61,7 +63,8 @@ function MultiSelectFilter({ title, options, selected, onSelectionChange, placeh
 
   const handleCsvUpload = () => {
     const values = csvInput.split(',').map(v => v.trim()).filter(v => v);
-    onSelectionChange(inclusionMode === "include" ? values : values);
+    // Store inclusion mode with the selection to pass to parent
+    onSelectionChange(values);
     setCsvInput("");
     setShowCsvInput(false);
   };
@@ -78,8 +81,8 @@ function MultiSelectFilter({ title, options, selected, onSelectionChange, placeh
       <div className="flex items-center justify-between">
         <Label className="text-sm font-medium">{title}</Label>
         <div className="flex items-center space-x-2">
-          <Select value={inclusionMode} onValueChange={(value: "include" | "exclude") => setInclusionMode(value)}>
-            <SelectTrigger className="w-24 h-6 text-xs">
+          <Select value={inclusionMode} onValueChange={onInclusionModeChange}>
+            <SelectTrigger className="w-24 h-6 text-xs" data-testid={`inclusion-mode-${filterKey}`}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -249,11 +252,27 @@ export default function FiltersPanel({ onAddCondition, onAddGroup }: FiltersPane
   const [selectedSkuCodes, setSelectedSkuCodes] = useState<string[]>([]);
   const [selectedPackVolumes, setSelectedPackVolumes] = useState<string[]>([]);
   
+  // Track inclusion modes for each filter type
+  const [inclusionModes, setInclusionModes] = useState<Record<string, 'include' | 'exclude'>>({
+    zones: 'include',
+    regions: 'include',
+    territories: 'include',
+    pincodes: 'include',
+    productGroups: 'include',
+    categories: 'include',
+    subCategories: 'include',
+    productNames: 'include',
+    subBrands: 'include',
+    skuCodes: 'include',
+    packVolumes: 'include',
+  });
+  
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
 
-  const createConditionFromFilter = (field: string, values: string[], operator: string = "IN") => {
+  const createConditionFromFilter = (field: string, values: string[], filterKey: string) => {
     if (values.length === 0) return;
 
+    const operator = inclusionModes[filterKey] === 'include' ? 'IN' : 'NOT_IN';
     const condition: SimpleCondition = {
       id: `filter_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
       field,
@@ -266,19 +285,19 @@ export default function FiltersPanel({ onAddCondition, onAddGroup }: FiltersPane
 
   const applyFilters = () => {
     // Geographic filters
-    if (selectedZones.length > 0) createConditionFromFilter('zone', selectedZones);
-    if (selectedRegions.length > 0) createConditionFromFilter('region', selectedRegions);
-    if (selectedTerritories.length > 0) createConditionFromFilter('territory', selectedTerritories);
-    if (selectedPincodes.length > 0) createConditionFromFilter('pincode', selectedPincodes);
+    if (selectedZones.length > 0) createConditionFromFilter('zone', selectedZones, 'zones');
+    if (selectedRegions.length > 0) createConditionFromFilter('region', selectedRegions, 'regions');
+    if (selectedTerritories.length > 0) createConditionFromFilter('territory', selectedTerritories, 'territories');
+    if (selectedPincodes.length > 0) createConditionFromFilter('pincode', selectedPincodes, 'pincodes');
 
     // Product filters
-    if (selectedProductGroups.length > 0) createConditionFromFilter('product_group', selectedProductGroups);
-    if (selectedCategories.length > 0) createConditionFromFilter('category', selectedCategories);
-    if (selectedSubCategories.length > 0) createConditionFromFilter('sub_category', selectedSubCategories);
-    if (selectedProductNames.length > 0) createConditionFromFilter('product_name', selectedProductNames);
-    if (selectedSubBrands.length > 0) createConditionFromFilter('sub_brand', selectedSubBrands);
-    if (selectedSkuCodes.length > 0) createConditionFromFilter('sku_code', selectedSkuCodes);
-    if (selectedPackVolumes.length > 0) createConditionFromFilter('pack_volume', selectedPackVolumes);
+    if (selectedProductGroups.length > 0) createConditionFromFilter('product_group', selectedProductGroups, 'productGroups');
+    if (selectedCategories.length > 0) createConditionFromFilter('category', selectedCategories, 'categories');
+    if (selectedSubCategories.length > 0) createConditionFromFilter('sub_category', selectedSubCategories, 'subCategories');
+    if (selectedProductNames.length > 0) createConditionFromFilter('product_name', selectedProductNames, 'productNames');
+    if (selectedSubBrands.length > 0) createConditionFromFilter('sub_brand', selectedSubBrands, 'subBrands');
+    if (selectedSkuCodes.length > 0) createConditionFromFilter('sku_code', selectedSkuCodes, 'skuCodes');
+    if (selectedPackVolumes.length > 0) createConditionFromFilter('pack_volume', selectedPackVolumes, 'packVolumes');
 
     // Date range filter
     if (dateRange?.from && dateRange?.to) {
@@ -315,6 +334,20 @@ export default function FiltersPanel({ onAddCondition, onAddGroup }: FiltersPane
     setSelectedSkuCodes([]);
     setSelectedPackVolumes([]);
     setDateRange(undefined);
+    // Reset inclusion modes to default
+    setInclusionModes({
+      zones: 'include',
+      regions: 'include',
+      territories: 'include',
+      pincodes: 'include',
+      productGroups: 'include',
+      categories: 'include',
+      subCategories: 'include',
+      productNames: 'include',
+      subBrands: 'include',
+      skuCodes: 'include',
+      packVolumes: 'include',
+    });
   };
 
   const hasActiveFilters = [
@@ -359,6 +392,9 @@ export default function FiltersPanel({ onAddCondition, onAddGroup }: FiltersPane
                 selected={selectedZones}
                 onSelectionChange={setSelectedZones}
                 placeholder="Select zones"
+                inclusionMode={inclusionModes.zones}
+                onInclusionModeChange={(mode) => setInclusionModes(prev => ({ ...prev, zones: mode }))}
+                filterKey="zones"
               />
               
               <MultiSelectFilter
@@ -368,6 +404,9 @@ export default function FiltersPanel({ onAddCondition, onAddGroup }: FiltersPane
                 onSelectionChange={setSelectedRegions}
                 placeholder="Select regions"
                 allowCsvUpload
+                inclusionMode={inclusionModes.regions}
+                onInclusionModeChange={(mode) => setInclusionModes(prev => ({ ...prev, regions: mode }))}
+                filterKey="regions"
               />
               
               <MultiSelectFilter
@@ -377,6 +416,9 @@ export default function FiltersPanel({ onAddCondition, onAddGroup }: FiltersPane
                 onSelectionChange={setSelectedTerritories}
                 placeholder="Select territories"
                 allowCsvUpload
+                inclusionMode={inclusionModes.territories}
+                onInclusionModeChange={(mode) => setInclusionModes(prev => ({ ...prev, territories: mode }))}
+                filterKey="territories"
               />
               
               <MultiSelectFilter
@@ -386,6 +428,9 @@ export default function FiltersPanel({ onAddCondition, onAddGroup }: FiltersPane
                 onSelectionChange={setSelectedPincodes}
                 placeholder="Select pincodes"
                 allowCsvUpload
+                inclusionMode={inclusionModes.pincodes}
+                onInclusionModeChange={(mode) => setInclusionModes(prev => ({ ...prev, pincodes: mode }))}
+                filterKey="pincodes"
               />
             </TabsContent>
             
@@ -396,6 +441,9 @@ export default function FiltersPanel({ onAddCondition, onAddGroup }: FiltersPane
                 selected={selectedProductGroups}
                 onSelectionChange={setSelectedProductGroups}
                 placeholder="Select product groups"
+                inclusionMode={inclusionModes.productGroups}
+                onInclusionModeChange={(mode) => setInclusionModes(prev => ({ ...prev, productGroups: mode }))}
+                filterKey="productGroups"
               />
               
               <MultiSelectFilter
@@ -404,6 +452,9 @@ export default function FiltersPanel({ onAddCondition, onAddGroup }: FiltersPane
                 selected={selectedCategories}
                 onSelectionChange={setSelectedCategories}
                 placeholder="Select categories"
+                inclusionMode={inclusionModes.categories}
+                onInclusionModeChange={(mode) => setInclusionModes(prev => ({ ...prev, categories: mode }))}
+                filterKey="categories"
               />
               
               <MultiSelectFilter
@@ -412,6 +463,9 @@ export default function FiltersPanel({ onAddCondition, onAddGroup }: FiltersPane
                 selected={selectedSubCategories}
                 onSelectionChange={setSelectedSubCategories}
                 placeholder="Select sub-categories"
+                inclusionMode={inclusionModes.subCategories}
+                onInclusionModeChange={(mode) => setInclusionModes(prev => ({ ...prev, subCategories: mode }))}
+                filterKey="subCategories"
               />
               
               <MultiSelectFilter
@@ -421,6 +475,9 @@ export default function FiltersPanel({ onAddCondition, onAddGroup }: FiltersPane
                 onSelectionChange={setSelectedProductNames}
                 placeholder="Select product names"
                 allowCsvUpload
+                inclusionMode={inclusionModes.productNames}
+                onInclusionModeChange={(mode) => setInclusionModes(prev => ({ ...prev, productNames: mode }))}
+                filterKey="productNames"
               />
               
               <MultiSelectFilter
@@ -429,6 +486,9 @@ export default function FiltersPanel({ onAddCondition, onAddGroup }: FiltersPane
                 selected={selectedSubBrands}
                 onSelectionChange={setSelectedSubBrands}
                 placeholder="Select sub-brands"
+                inclusionMode={inclusionModes.subBrands}
+                onInclusionModeChange={(mode) => setInclusionModes(prev => ({ ...prev, subBrands: mode }))}
+                filterKey="subBrands"
               />
               
               <MultiSelectFilter
@@ -438,6 +498,9 @@ export default function FiltersPanel({ onAddCondition, onAddGroup }: FiltersPane
                 onSelectionChange={setSelectedSkuCodes}
                 placeholder="Select SKU codes"
                 allowCsvUpload
+                inclusionMode={inclusionModes.skuCodes}
+                onInclusionModeChange={(mode) => setInclusionModes(prev => ({ ...prev, skuCodes: mode }))}
+                filterKey="skuCodes"
               />
               
               <MultiSelectFilter
@@ -446,6 +509,9 @@ export default function FiltersPanel({ onAddCondition, onAddGroup }: FiltersPane
                 selected={selectedPackVolumes}
                 onSelectionChange={setSelectedPackVolumes}
                 placeholder="Select pack volumes"
+                inclusionMode={inclusionModes.packVolumes}
+                onInclusionModeChange={(mode) => setInclusionModes(prev => ({ ...prev, packVolumes: mode }))}
+                filterKey="packVolumes"
               />
             </TabsContent>
             
