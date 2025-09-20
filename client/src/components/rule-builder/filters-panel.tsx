@@ -114,10 +114,10 @@ function MultiSelectFilter({ title, options, selected, onSelectionChange, placeh
             className="h-6 text-xs"
           />
           <div className="flex space-x-2">
-            <Button size="sm" onClick={handleCsvUpload} className="h-6 text-xs">
+            <Button size="sm" onClick={handleCsvUpload} className="h-6 text-xs" data-testid={`csv-apply-${filterKey}`}>
               Apply
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setShowCsvInput(false)} className="h-6 text-xs">
+            <Button variant="outline" size="sm" onClick={() => setShowCsvInput(false)} className="h-6 text-xs" data-testid={`csv-cancel-${filterKey}`}>
               Cancel
             </Button>
           </div>
@@ -196,9 +196,41 @@ interface DateRangeFilterProps {
 }
 
 function DateRangeFilter({ value, onChange }: DateRangeFilterProps) {
+  const currentYear = new Date().getFullYear();
+  
+  const setQuarter = (quarter: number, year: number = currentYear) => {
+    const quarters = {
+      1: { from: new Date(year, 0, 1), to: new Date(year, 2, 31) },
+      2: { from: new Date(year, 3, 1), to: new Date(year, 5, 30) },
+      3: { from: new Date(year, 6, 1), to: new Date(year, 8, 30) },
+      4: { from: new Date(year, 9, 1), to: new Date(year, 11, 31) },
+    };
+    onChange(quarters[quarter as keyof typeof quarters]);
+  };
+
   return (
     <div className="space-y-2">
       <Label className="text-sm font-medium">Date Range</Label>
+      
+      {/* Quarter Presets */}
+      <div className="space-y-2">
+        <Label className="text-xs text-muted-foreground">Quarter Presets for Slab-based Schemes:</Label>
+        <div className="grid grid-cols-4 gap-1">
+          {[1, 2, 3, 4].map(quarter => (
+            <Button
+              key={quarter}
+              variant="outline"
+              size="sm"
+              onClick={() => setQuarter(quarter)}
+              className="h-6 text-xs"
+              data-testid={`quarter-preset-q${quarter}`}
+            >
+              Q{quarter}
+            </Button>
+          ))}
+        </div>
+      </div>
+      
       <Popover>
         <PopoverTrigger asChild>
           <Button
@@ -207,6 +239,7 @@ function DateRangeFilter({ value, onChange }: DateRangeFilterProps) {
               "w-full justify-start text-left font-normal h-8 text-xs",
               !value && "text-muted-foreground"
             )}
+            data-testid="date-range-picker"
           >
             <CalendarIcon className="mr-2 h-3 w-3" />
             {value?.from ? (
@@ -359,7 +392,7 @@ export default function FiltersPanel({ onAddCondition, onAddGroup }: FiltersPane
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button variant="outline" size="sm" className="text-xs">
+        <Button variant="outline" size="sm" className="text-xs" data-testid="advanced-filters-trigger">
           <Filter className="w-3 h-3 mr-1" />
           Advanced Filters
           {hasActiveFilters && (
@@ -528,10 +561,20 @@ export default function FiltersPanel({ onAddCondition, onAddGroup }: FiltersPane
           </Tabs>
           
           <div className="flex space-x-2 pt-4 border-t">
-            <Button onClick={applyFilters} disabled={!hasActiveFilters} className="flex-1">
+            <Button 
+              onClick={applyFilters} 
+              disabled={!hasActiveFilters} 
+              className="flex-1"
+              data-testid="apply-filters"
+            >
               Apply Filters
             </Button>
-            <Button variant="outline" onClick={clearAllFilters} disabled={!hasActiveFilters}>
+            <Button 
+              variant="outline" 
+              onClick={clearAllFilters} 
+              disabled={!hasActiveFilters}
+              data-testid="clear-all-filters"
+            >
               Clear All
             </Button>
           </div>
