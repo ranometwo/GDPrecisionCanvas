@@ -3,6 +3,7 @@ import type { Rule, ConditionGroup, SimpleCondition, ConditionTrace, SimulationR
 export const FIELD_DEFINITIONS = {
   // Purchase fields
   purchase_amount: { name: 'Purchase Amount', type: 'number', category: 'Purchase', currency: true },
+  purchase_date: { name: 'Purchase Date', type: 'string', category: 'Purchase' },
   product_category: { name: 'Product Category', type: 'string', category: 'Purchase' },
   items_count: { name: 'Items Count', type: 'number', category: 'Purchase' },
   
@@ -15,6 +16,21 @@ export const FIELD_DEFINITIONS = {
   day_of_week: { name: 'Day of Week', type: 'string', category: 'Time' },
   hour_of_day: { name: 'Hour of Day', type: 'number', category: 'Time' },
   is_holiday: { name: 'Is Holiday', type: 'boolean', category: 'Time' },
+  
+  // Geographic fields
+  zone: { name: 'Zone', type: 'string', category: 'Geographic' },
+  region: { name: 'Region (State)', type: 'string', category: 'Geographic' },
+  territory: { name: 'Trade TTY (Territory)', type: 'string', category: 'Geographic' },
+  pincode: { name: 'Pincode', type: 'string', category: 'Geographic' },
+  
+  // Product fields
+  product_group: { name: 'Product Group', type: 'string', category: 'Product' },
+  category: { name: 'Category', type: 'string', category: 'Product' },
+  sub_category: { name: 'Sub-category', type: 'string', category: 'Product' },
+  product_name: { name: 'Product Name', type: 'string', category: 'Product' },
+  sub_brand: { name: 'Sub-Brand', type: 'string', category: 'Product' },
+  sku_code: { name: 'SKU Code', type: 'string', category: 'Product' },
+  pack_volume: { name: 'Pack Volume', type: 'string', category: 'Product' },
   
   // Special boolean fields
   first_purchase_month: { name: 'First Purchase Month', type: 'boolean', category: 'Customer' },

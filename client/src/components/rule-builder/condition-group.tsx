@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, ChevronDown, X } from "lucide-react";
 import ConditionRow from "./condition-row";
+import FiltersPanel from "./filters-panel";
 import type { ConditionGroup as ConditionGroupType, SimpleCondition } from "@/types/rules";
 
 interface ConditionGroupProps {
@@ -117,6 +118,22 @@ export default function ConditionGroup({ group, onUpdate, onRemove, level = 0 }:
           </div>
           
           <div className="flex items-center space-x-2">
+            <FiltersPanel
+              onAddCondition={(condition) => {
+                const updatedGroup = {
+                  ...group,
+                  children: [...group.children, condition],
+                };
+                onUpdate(updatedGroup);
+              }}
+              onAddGroup={(newGroup) => {
+                const updatedGroup = {
+                  ...group,
+                  children: [...group.children, newGroup],
+                };
+                onUpdate(updatedGroup);
+              }}
+            />
             <Button
               variant="ghost"
               size="sm"
