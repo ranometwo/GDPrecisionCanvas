@@ -1,0 +1,109 @@
+# Multi-Level Lucky Draw Campaign (Loyalty) — **No Integrations; File Upload + Mapper**
+
+
+> Supports selectable geographic levels (Zone, Region/State, Trade TTY, Pincode) and product (SKU) filters.
+
+
+## 0) Data Ingestion & Mapping (new build)
+- **Upload types:** **Users** and **Events** via CSV/XLSX; max file **250MB** each; UTF-8; header row required.
+- **Upload flow (both types):** Drag-drop → schema **auto-detect** (headers, types) → **Mapper** → **Validate (dry run)** → **Import** → **Result summary & error CSV**.
+- **Mapper (core requirement):**
+  - Map file columns to **platform fields**; save **mapping templates**.
+  - **Users:** map to `user_id*`, `name`, `phone`, `email`, `tier`, `dealer_code`, `city`, `language`, `KYC_status`, `device_id`, **geo fields**: `zone`, `region`, `trade_tty`, `pincode`, custom attrs (key/value).
+  - **Events (e.g., scans):** map to `event_name*`, `event_ts*` (timezone selector), `user_id*`, `level_key` (if provided), **geo at event** (optional: `zone`, `region`, `trade_tty`, `pincode`), **product fields**: `product_group`, `category`, `sub_category`, `product_name`, `sub_brand`, `sku_code`, `pack_volume`, `properties` (columns → JSON).
+  - Support **transform helpers**: trim, case convert, date parse (format picker), number parse, enum map, pincode normalization (6 digits), SKU zero-pad (12 digits).
+  - **Validation indicators** per column: required/optional, type mismatch, null rate, unique constraint.
+  - **Preview** first 200 rows with mapped values; highlight errors inline.
+- **Validation rules:**
+  - Users: enforce **unique `user_id`**; upsert semantics (latest wins); PII format checks; phone/email normalization.
+  - Events: required triplet (`event_name`,`event_ts`,`user_id`); **timestamp range** guard; **idempotency** via `source_event_id` or **hash**(`user_id`,`event_name`,`event_ts`,`sku_code?`,`pincode?`); drop dupes.
+  - **Master data lookups** (uploaders provided): **Geography** (Zone → Region/State → Trade TTY → Pincode), **Products** (SKU → attributes); validate and enrich missing attributes from masters.
+- **Processing & feedback:**
+  - **Dry run** shows counts: rows scanned, valid/invalid, inferred distinct users, distinct `level_key`, SKU coverage; downloadable **error CSV** with row#, reason.
+  - **Import job**: chunked, resumable; progress bar; final **summary card** (inserted/updated/ignored/duplicate).
+  - **Audit** each upload: who/when/file hash/mapping template/idempotency key.
+- **Post-upload actions:**
+  - Trigger **eligibility re-evaluation** for Active campaigns impacted by new rows (scoped by `user_id`, `level_key`, **geo**, **product**).
+  - Backfill window selector (e.g., “evaluate events between X and Y”).
+- **Security & retention:** Files encrypted; raw files auto-delete **after 7 days**; logs retained **180 days**.
+
+
+## 1) Reporting & Metrics
+- **Pre-campaign baseline (T-1):** active users, active scanners, avg scans/day, CRM opt-ins, **eligible population by selected level**.
+- **In-flight (hourly refresh; daily rollup):** unique scanners; total scans; **eligibility counts**; **entries per level**; **conversion rate** (eligible ÷ reached); **fraud flags**; **funnel drop-off**; **top geos/products**; **cost per eligible entry**.
+- **Post-campaign:** total eligible; **winners by level**; fulfillment status; **uplift vs baseline** (users, scans, frequency); new vs returning; **repeat-after-7/30**; **ROI**; complaints/tickets; **anomalies/fraud** summary.
+- **Cuts & dimensions:** **Geography** (Zone, Region/State, Trade TTY, Pincode), **Product** (group, category, sub-category, product, sub-brand, SKU, pack volume), **channel**, **cohort** (new/returning), **device**, **dealer**.
+- **Exports & access:** CSV download; API endpoint (future); dashboard links; **RBAC** gated.
+- **Freshness & SLAs:** hourly in-flight (≤15m latency), daily rollups (≤2h), on-demand exports (≤5m), retention **180 days**.
+
+
+## 2) Campaign Creation Page (new)
+- **Basics:** Campaign name; description; owner; **status** (Draft/Active/Paused/Ended).
+- **Schedule:** Start **date+time**; End **date+time**; **Timezone**; **“One-week quick preset.”**
+- **Level (winner granularity):** Dropdown: **Zone / Region (State) / Trade TTY / Pincode**. **Computed #Winners = #Distinct(selected level)** in current target set.
+- **Targeting & Eligibility Builder:**
+  - **Logic:** ANY / ALL (AND/OR groups).
+  - **Geographic filters:** Zone, Region (State), Trade TTY, Pincode (multi-select; hierarchical pickers; supports include/exclude).
+  - **Product filters:** Product Group, Category, Sub-category, Product Name, Sub-Brand, **SKU Code**, Pack Volume (multi-select; include/exclude).
+  - **Event-based conditions:** did / did not do event within window; `event.property` ops `=, ≠, contains, in, ≥, ≤` (e.g., `scan.sku_code in [..]` AND `scan.pincode in [..]`).
+  - **User-based conditions:** `user.property` ops; e.g., `tier in [Gold, Platinum]`, `KYC_status = verified`, `region = Maharashtra`.
+  - **Default template:** users who **did `scan` event between Start–End**.
+  - **Live estimates:** show **eligible count**, **reached users**, and **distinct winners count by chosen level**; display filter chips.
+- **Entry rules:** one entry per **day** | **campaign** | **scan**; **max entries/user**; **dedupe key** (e.g., `user_id+day`).
+- **Winner selection:** **Auto at End** vs **Manual**; tie-break rules; **seedable RNG**; **exclusions** (user/dealer/geo/product lists).
+- **Compliance & comms:** T&C link; consent mapping; **notification templates** (push/SMS/email) with variables.
+- **Fraud controls:** device/account limits; geo-fencing; cooldowns; blacklist.
+- **Payout config:** prize type **per level**; inventory; fallback rules.
+- **Integrations (stubs):** analytics event names; **webhooks** (created/eligibility_change/winner_selected) for future; export destinations (CSV now).
+- **Validation & UX:** prevent **end < start**; warn on **overlaps at same level** (override when “allow overlaps” checked); **winners count preview**; Save as **Draft**; **Test mode** (sandbox identifiers).
+
+
+## 3) Campaign View Page (enhance)
+- **Display:** status; schedule; selected **level**; active **geo & product filters**; **eligibility summary**; **live counters** (eligible, entries, unique scanners); **#winners**; **fraud flags**; **latest sync time**.
+- **CTAs:** Pause/Resume; **Run Winner Selection**; **Export** (eligibility/entries/winners).
+- **Links:** dashboards; **audit log**.
+
+
+## 5) Data & Events (implement/confirm)
+- **Platform events (with IDs, timestamps, source):**
+  - `campaign_created`, `campaign_updated`, `eligibility_evaluated`, `entry_recorded`, `winner_selected`, `prize_fulfilled`,
+  - **Uploads:** `file_uploaded`, `mapping_saved`, `import_started`, `import_completed`, `import_failed`.
+  - Common fields: `campaign_id`, `level_key` (zone/region/trade_tty/pincode), `user_id`, `device_id` (if applicable), `sku_code?`, `upload_id`, `file_hash`, `row_count`, metadata JSON.
+- **Tables/Views (high-level):**
+  - **`campaigns`**: `campaign_id`, name, status, start_at, end_at, timezone, **level_type** (Zone/Region/TradeTTY/Pincode), overlap_allowed, owner, config_json, created_by, created_at, updated_at.
+  - **`eligibility_snapshot`**: `snapshot_at`, `campaign_id`, `user_id`, **geo fields** (zone, region, trade_tty, pincode), **product fields** (group/category/sub_category/product/sub_brand/sku/pack_volume), eligible_flag, reason, cohort, channel, device, dealer_id.
+  - **`entries`**: `campaign_id`, `user_id`, **geo fields**, **product fields (when applicable)**, `entry_id`, `entry_ts`, rule_applied, dedupe_key, `source_event_id/hash`.
+  - **`winners`**: `campaign_id`, **level_key** (value for chosen level), `winner_user_id`, rank, selection_ts, rng_seed, method, exclusion_reason?.
+  - **`payouts`**: `campaign_id`, `winner_user_id`, prize_type, status, fulfillment_ts, reference_no.
+  - **`fraud_flags`**: `campaign_id`, `user_id`/`device_id`, **geo fields**, flag_type, severity, flag_ts, evidence_json.
+  - **`users`** (ingested): `user_id` (PK), profile fields + **geo fields**, attrs_json, updated_at.
+  - **`events`** (ingested): `event_name`, `event_ts`, `user_id`, **geo fields**, **product fields**, `source_event_id`, `properties_json`, `ingest_batch_id`, `row_hash`.
+  - **`geo_master`**: zone, region/state, trade_tty, pincode; hierarchy integrity; effective dates.
+  - **`sku_master`**: `sku_code` (PK), group, category, sub_category, product_name, sub_brand, pack_volume; effective dates.
+  - **`ingest_batches`**: `upload_id`, type (users/events/masters), file_hash, template_id, status, started_at, completed_at, inserted, updated, duplicates, errors, owner.
+
+
+## 6) Acceptance Criteria (DoD)
+- **Uploads:** Users/Events/Geo Master/SKU Master uploadable; mapping templates saved; **dry run** + import summaries; **error CSV**; idempotent re-uploads; master-driven enrichment/validation.
+- **Campaign lifecycle:** Create, **save Draft**, Activate, Pause, End with validations (dates, overlaps, required fields).
+- **Eligibility builder:** supports **geographic filters** (Zone/Region/Trade TTY/Pincode) and **product filters** (group/category/sub-category/product/sub-brand/SKU/pack) with **AND/OR**, plus `event.property` + `user.property`.
+- **Winner logic:** **winners = distinct values of selected level** (Zone/Region/Trade TTY/Pincode) within target set; preview shown.
+- **Winner selection:** one-click; seed captured; deterministic export; full audit trail; exclusions honored.
+- **Dashboards:** pre/in-flight/post metrics with filters across **geo & product dimensions** + level/channel/cohort/device/dealer; **CSV export**; reflects uploaded data.
+- **Docs & access:** upload & mapping help docs; API/webhook docs stubbed for future; **RBAC** enforced; **audit log** visible.
+
+
+## 7) Out of Scope
+- Prize logistics vendor integration beyond **CSV/Webhook**.
+- Creative assets and **martech journey** authoring.
+- Real-time third-party integrations (until enabled later).
+
+
+---
+**Operational Notes**
+- **Default campaign duration:** 1 week; **dates configurable**.
+- **Concurrency:** **one campaign at a time per level**; overlap only if **explicitly enabled** and logged.
+- **Seed handling:** capture/store RNG seed per selection run for reproducibility.
+
+
+
