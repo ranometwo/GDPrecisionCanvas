@@ -62,7 +62,7 @@ export function evaluateCondition(condition: SimpleCondition, data: Record<strin
         result = actualValue != null && actualValue <= condition.value;
         break;
       case 'BETWEEN':
-        result = actualValue != null && condition.values && 
+        result = actualValue != null && condition.values?.length === 2 && 
                 actualValue >= condition.values[0] && actualValue <= condition.values[1];
         break;
       case 'IN':

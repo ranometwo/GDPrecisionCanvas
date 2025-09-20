@@ -1,17 +1,18 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, ChevronDown } from "lucide-react";
+import { Plus, ChevronDown, X } from "lucide-react";
 import ConditionRow from "./condition-row";
 import type { ConditionGroup as ConditionGroupType, SimpleCondition } from "@/types/rules";
 
 interface ConditionGroupProps {
   group: ConditionGroupType;
   onUpdate: (group: ConditionGroupType) => void;
+  onRemove?: () => void;
   level?: number;
 }
 
-export default function ConditionGroup({ group, onUpdate, level = 0 }: ConditionGroupProps) {
+export default function ConditionGroup({ group, onUpdate, onRemove, level = 0 }: ConditionGroupProps) {
   const [isExpanded, setIsExpanded] = useState(true);
 
   const operatorColors = {
@@ -140,6 +141,17 @@ export default function ConditionGroup({ group, onUpdate, level = 0 }: Condition
                 Add Group
               </Button>
             )}
+            {level > 0 && onRemove && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onRemove}
+                className="text-xs text-destructive hover:text-destructive"
+                data-testid={`remove-group-${group.id}`}
+              >
+                <X className="w-3 h-3" />
+              </Button>
+            )}
           </div>
         </div>
 
@@ -158,6 +170,7 @@ export default function ConditionGroup({ group, onUpdate, level = 0 }: Condition
                     <ConditionGroup
                       group={child as ConditionGroupType}
                       onUpdate={(updatedChild) => updateChild(index, updatedChild)}
+                      onRemove={() => removeChild(index)}
                       level={level + 1}
                     />
                   ) : (

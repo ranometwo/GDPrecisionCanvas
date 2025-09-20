@@ -197,7 +197,7 @@ export default function RuleBuilder() {
               <RuleCard 
                 key={rule.id} 
                 rule={rule} 
-                campaignId={currentCampaignId}
+                campaignId={currentCampaignId!}
                 data-testid={`rule-card-${rule.id}`}
               />
             ))}
@@ -224,7 +224,7 @@ export default function RuleBuilder() {
         {/* Test Panel */}
         {showTestPanel && (
           <TestPanel
-            campaignId={currentCampaignId}
+            campaignId={currentCampaignId!}
             onClose={() => setShowTestPanel(false)}
             data-testid="test-panel"
           />
@@ -273,7 +273,7 @@ export default function RuleBuilder() {
       />
 
       <TemplatesModal
-        campaignId={currentCampaignId}
+        campaignId={currentCampaignId!}
         open={showTemplates}
         onOpenChange={setShowTemplates}
       />

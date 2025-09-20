@@ -78,7 +78,7 @@ export default function ConditionRow({ condition, onUpdate, onRemove }: Conditio
   const addMultiValue = () => {
     if (newValue.trim()) {
       const processedValue = fieldDef?.type === 'number' ? Number(newValue) : newValue.trim();
-      const newValues = [...selectedValues, processedValue];
+      const newValues = [...selectedValues, processedValue.toString()];
       setSelectedValues(newValues);
       onUpdate({ ...condition, values: newValues, value: undefined });
       setNewValue("");
@@ -92,7 +92,7 @@ export default function ConditionRow({ condition, onUpdate, onRemove }: Conditio
   };
 
   const getFieldsByCategory = () => {
-    const categories: Record<string, typeof FIELD_DEFINITIONS> = {};
+    const categories: Record<string, Record<string, any>> = {};
     Object.entries(FIELD_DEFINITIONS).forEach(([key, field]) => {
       if (!categories[field.category]) {
         categories[field.category] = {};
@@ -227,7 +227,7 @@ export default function ConditionRow({ condition, onUpdate, onRemove }: Conditio
               className="w-24"
               placeholder="Value"
             />
-            {fieldDef?.currency && (
+            {fieldDef && 'currency' in fieldDef && fieldDef.currency && (
               <Badge variant="outline" className="text-xs bg-amber-50 text-amber-700">
                 INR
               </Badge>
